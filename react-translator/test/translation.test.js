@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { checkNumbers } from '../src/number-checks.js';
 import { getSourceSentences, retryWithMyMemory, translateText } from '../src/translation.js';
 
 const google = 'translate.googleapis.com';
@@ -93,4 +94,150 @@ test('retries only the selected source sentence with keyless MyMemory requests o
 
   assert.equal(await retryWithMyMemory(sentences[1], new AbortController().signal), selected);
   assert.equal(fetchMock.mock.callCount(), 2);
+});
+
+test('joins Google response rows and reports progress without splitting a multibyte character', async (context) => {
+  const firstChunk = '😀'.repeat(300);
+  const source = `${firstChunk}Final sentence.`;
+  const progress = [];
+  const fetchMock = context.mock.method(globalThis, 'fetch', async (url) => {
+    const text = url.searchParams.get('q');
+    return Response.json(text === firstChunk
+      ? [[['ပထမ။', text], ['ဒုတိယ။', '']]]
+      : [[['နောက်ဆုံး။', text]]]);
+  });
+
+  const result = await translateText(source, {
+    signal: new AbortController().signal,
+    onProgress: (part, total) => progress.push([part, total]),
+  });
+
+  assert.deepEqual(result, { text: 'ပထမ။ဒုတိယ။နောက်ဆုံး။', usedFallback: false });
+  assert.deepEqual(progress, [[1, 2], [2, 2]]);
+  const requests = fetchMock.mock.calls.map(({ arguments: [url] }) => ({
+    host: url.hostname, params: Object.fromEntries(url.searchParams),
+  }));
+  assert.deepEqual(requests, [firstChunk, 'Final sentence.'].map((q) => ({
+    host: google, params: { client: 'gtx', sl: 'en', tl: 'my', dt: 't', q },
+  })));
+  assert.equal(Buffer.byteLength(requests[0].params.q, 'utf8'), 1200);
+});
+
+test('uses MyMemory when Google returns invalid, empty, or unreadable data', async (context) => {
+  const cases = [
+    ['invalid segment', () => Response.json([[[null, 'Test.']]])],
+    ['missing segment list', () => Response.json([null])],
+    ['empty segment list', () => Response.json([[]])],
+    ['blank translation', () => Response.json([[['  ', 'Test.']]])],
+    ['invalid JSON', () => new Response('Not JSON')],
+  ];
+
+  for (const [name, response] of cases) {
+    await context.test(name, async (subtest) => {
+      const fetchMock = subtest.mock.method(globalThis, 'fetch', async (url) => url.hostname === google
+        ? response()
+        : Response.json({ responseStatus: '200', responseData: { translatedText: 'မြန်မာစာ။' } }));
+
+      assert.deepEqual(await translateText('Test.', { signal: new AbortController().signal }), {
+        text: 'မြန်မာစာ။', usedFallback: true,
+      });
+      assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url] }) => url.hostname), [google, myMemory]);
+    });
+  }
+});
+
+test('gives each provider its own timeout and uses MyMemory after Google times out', async (context) => {
+  const timeouts = [];
+  context.mock.method(AbortSignal, 'timeout', (milliseconds) => {
+    const controller = new AbortController();
+    timeouts.push({ milliseconds, controller });
+    return controller.signal;
+  });
+  const fetchMock = context.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    if (url.hostname === google) {
+      timeouts[0].controller.abort(new DOMException('Timed out.', 'TimeoutError'));
+      signal.throwIfAborted();
+    }
+    signal.throwIfAborted();
+    return Response.json({ responseStatus: 200, responseData: { translatedText: 'မြန်မာစာ။' } });
+  });
+  const controller = new AbortController();
+
+  assert.deepEqual(await translateText('Test.', { signal: controller.signal }), {
+    text: 'မြန်မာစာ။', usedFallback: true,
+  });
+  assert.deepEqual(timeouts.map(({ milliseconds }) => milliseconds), [12_000, 12_000]);
+  assert.equal(controller.signal.aborted, false);
+  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url] }) => url.hostname), [google, myMemory]);
+});
+
+test('keeps empty or whitespace-only input local', async (context) => {
+  const fetchMock = context.mock.method(globalThis, 'fetch', () => assert.fail('Blank input must not reach a provider'));
+  const signal = new AbortController().signal;
+
+  assert.deepEqual(await translateText('', { signal }), { text: '', usedFallback: false });
+  assert.deepEqual(await translateText('\n\t  ', { signal }), { text: '\n\t  ', usedFallback: false });
+  assert.equal(await retryWithMyMemory('\n\t  ', signal), '\n\t  ');
+  assert.deepEqual(getSourceSentences(' \n\t '), []);
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('rejects unusable MyMemory responses on direct retry', async (context) => {
+  const cases = [
+    ['HTTP error', () => new Response(null, { status: 429 }), /HTTP 429/],
+    ['provider status error', () => Response.json({ responseStatus: 403 }), /MyMemory could not translate/],
+    ['quota error with success status', () => Response.json({ responseStatus: 200, quotaFinished: true }), /MyMemory could not translate/],
+    ['missing text', () => Response.json({ responseStatus: 200 }), /returned no text/],
+  ];
+
+  for (const [name, response, error] of cases) {
+    await context.test(name, async (subtest) => {
+      const fetchMock = subtest.mock.method(globalThis, 'fetch', async () => response());
+
+      await assert.rejects(retryWithMyMemory('Try again.', new AbortController().signal), error);
+      assert.equal(fetchMock.mock.callCount(), 1);
+      assert.equal(fetchMock.mock.calls[0].arguments[0].hostname, myMemory);
+    });
+  }
+});
+
+test('does not send requests after an abort between MyMemory chunks', async (context) => {
+  const controller = new AbortController();
+  const fetchMock = context.mock.method(globalThis, 'fetch', async () => {
+    controller.abort();
+    return Response.json({ responseStatus: 200, responseData: { translatedText: 'ပထမ အပိုင်း' } });
+  });
+
+  await assert.rejects(retryWithMyMemory('é'.repeat(260), controller.signal), { name: 'AbortError' });
+  assert.equal(fetchMock.mock.callCount(), 1);
+  await assert.rejects(translateText('Try again.', { signal: controller.signal }), { name: 'AbortError' });
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test('checks the live grant scenario and retries only the affected sentence without keys', async (context) => {
+  const affected = 'The grant lists USD 1.25 million for equipment and MMK 4,500,000 for training.';
+  const source = `Reference 93104. ${affected} The reserve is 12.5 percent.`;
+  const initial = 'အကိုးအကား ၉၃၁၀၄။ အရံငွေသည် ၁၂.၅ ရာခိုင်နှုန်း ဖြစ်သည်။';
+  const alternative = 'စက်ပစ္စည်းများအတွက် USD 1,250,000 နှင့် လေ့ကျင့်ရေးအတွက် မြန်မာကျပ်ငွေ ၄,၅၀၀,၀၀၀။';
+  const fetchMock = context.mock.method(globalThis, 'fetch', async (url) => url.hostname === google
+    ? Response.json([[[initial, source]]])
+    : Response.json({ responseStatus: 200, responseData: { translatedText: alternative } }));
+  const signal = new AbortController().signal;
+  const original = await translateText(source, { signal });
+  assert.deepEqual(checkNumbers(source, original.text).missing.map(({ value }) => value), [
+    'USD 1.25 million', 'MMK 4,500,000',
+  ]);
+
+  const selected = getSourceSentences(source)[1];
+  assert.equal(selected, affected);
+  const retry = await retryWithMyMemory(selected, signal);
+
+  assert.deepEqual(checkNumbers(selected, retry), { count: 2, missing: [] });
+  assert.equal(original.text, initial);
+  assert.deepEqual(fetchMock.mock.calls.map(({ arguments: [url] }) => ({
+    host: url.hostname, text: url.searchParams.get('q'), key: url.searchParams.get('key'),
+  })), [
+    { host: google, text: source, key: null },
+    { host: myMemory, text: affected, key: null },
+  ]);
 });

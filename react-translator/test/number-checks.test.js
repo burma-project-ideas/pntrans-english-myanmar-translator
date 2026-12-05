@@ -38,6 +38,16 @@ test('reports the full original amount when a scaled value is missing', () => {
   });
 });
 
+test('reports both omitted amounts from the live grant example and keeps the remaining percentage matched', () => {
+  const source = 'Reference 93104. The grant application lists USD 1.25 million for equipment and MMK 4,500,000 for training. The reserve is exactly 12.5 percent of the equipment budget.';
+  const translation = 'အကိုးအကား ၉၃၁၀၄။ အရံငွေသည် စက်ပစ္စည်းဘတ်ဂျက်၏ 12.5 ရာခိုင်နှုန်းတိတိဖြစ်သည်။';
+
+  assert.deepEqual(checkNumbers(source, translation), {
+    count: 4,
+    missing: [{ value: 'USD 1.25 million', count: 1 }, { value: 'MMK 4,500,000', count: 1 }],
+  });
+});
+
 test('matches expanded values and equivalent Burmese scales with the same currency', () => {
   for (const translation of ['USD 1,250,000', 'ဒေါ်လာ ၁,၂၅၀,၀၀၀', 'အမေရိကန်ဒေါ်လာ ၁.၂၅ သန်း', '၁၂.၅ သိန်း ဒေါ်လာ']) {
     assert.deepEqual(checkNumbers('USD 1.25 million', translation), { count: 1, missing: [] });
@@ -67,4 +77,47 @@ test('keeps scale, currency, and precision in numeric comparisons', () => {
     count: 1,
     missing: [{ value: 'USD 1.25 million', count: 1 }],
   });
+});
+
+test('matches the remaining supported English and Burmese scales', () => {
+  const pairs = [
+    ['2.5 thousand', '၂.၅ ထောင်'],
+    ['40,000', '၄ သောင်း'],
+    ['300,000', '၃ သိန်း'],
+    ['0.25 billion', '၀.၂၅ ဘီလီယံ'],
+    ['0.001 trillion', '၀.၀၀၁ ထရီလီယံ'],
+  ];
+
+  for (const [source, translation] of pairs) {
+    assert.deepEqual(checkNumbers(source, translation), { count: 1, missing: [] }, source);
+  }
+});
+
+test('normalizes signed zero and nonbreaking-space digit grouping', () => {
+  assert.deepEqual(checkNumbers('USD -0.000 and 1\u202f250.50', '၀ ဒေါ်လာ နှင့် ၁\u00a0၂၅၀.၅'), {
+    count: 2,
+    missing: [],
+  });
+});
+
+test('reports the unmatched count when the same amount appears several times', () => {
+  const source = 'First payment USD 2 million. Second payment USD 2 million. Third payment USD 2 million.';
+  const translation = 'ပထမ ပေးချေမှု ဒေါ်လာ ၂,၀၀၀,၀၀၀။';
+
+  assert.deepEqual(checkNumbers(source, translation), {
+    count: 3,
+    missing: [{ value: 'USD 2 million', count: 2 }],
+  });
+});
+
+test('only reads standalone English scale names', () => {
+  assert.deepEqual(checkNumbers('There are 2 millionaires.', 'လူ ၂ ဦးရှိပါသည်။'), { count: 1, missing: [] });
+  assert.deepEqual(checkNumbers('There are 2 million people.', 'လူ ၂ ဦးရှိပါသည်။'), {
+    count: 1,
+    missing: [{ value: '2 million', count: 1 }],
+  });
+});
+
+test('allows an empty original value list', () => {
+  assert.deepEqual(checkNumbers('No written amount.', 'အမှတ် ၁။'), { count: 0, missing: [] });
 });
