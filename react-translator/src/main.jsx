@@ -42,8 +42,13 @@ function Translator() {
   function clear() {
     setSource('');
     setResult('');
-    setStatus({ text: '' });
+    setStatus({ text: 'Cleared.' });
     inputRef.current.focus();
+  }
+
+  function clearOutput() {
+    setResult('');
+    setStatus({ text: 'Output cleared.' });
   }
 
   async function copy() {
@@ -56,66 +61,89 @@ function Translator() {
   }
 
   return (
-    <main className="workspace">
-      <header className="page-header">
-        <h1>English <span aria-hidden="true">→</span><span className="sr-only"> to </span> Myanmar</h1>
+    <>
+      <header className="topbar">
+        <h1 className="brand">English - Myanmar Translator 1.5</h1>
       </header>
 
-      <form className="translator" onSubmit={submit}>
-        <section className="panel source">
-          <label className="panel-title" htmlFor="source">English</label>
-          <textarea
-            id="source"
-            name="source"
-            ref={inputRef}
-            value={source}
-            maxLength={MAX_INPUT_LENGTH}
-            readOnly={busy}
-            placeholder="Enter or paste English text"
-            aria-describedby="length-hint"
-            onChange={(event) => {
-              setSource(event.target.value);
-              setResult('');
-              setStatus({ text: '' });
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                event.preventDefault();
-                event.currentTarget.form.requestSubmit();
-              }
-            }}
-          />
-          <div className="panel-footer">
-            <span id="length-hint" className="counter">{source.length.toLocaleString('en')} / 15,000</span>
-            <button type="button" className="secondary" onClick={clear} disabled={!source || busy}>Clear</button>
-            {busy
-              ? <button type="button" className="primary" onClick={() => request.current?.abort()}>Stop</button>
-              : <button type="submit" className="primary" disabled={!source.trim()}>Translate</button>}
-          </div>
-        </section>
+      <main className="container">
+        <div className="mode-bar" role="group" aria-label="Translation style" aria-describedby="style-hint" title="Style selection is unavailable with the current translation providers">
+          <span className="mode-label" aria-hidden="true">Style:</span>
+          <button type="button" className="mode-btn" lang="my" disabled>စကားပြော</button>
+          <button type="button" className="mode-btn active" lang="my" disabled>စကားပြေ</button>
+        </div>
 
-        <section className="panel destination">
-          <label className="panel-title" htmlFor="translation">Myanmar <span lang="my">မြန်မာ</span></label>
-          <textarea
-            id="translation"
-            lang="my"
-            value={result}
-            readOnly
-            aria-busy={busy}
-            placeholder="Translation appears here"
-          />
-          <div className="panel-footer">
-            <button type="button" className="secondary" onClick={copy} disabled={!result || busy}>Copy translation</button>
-          </div>
-        </section>
-      </form>
+        <form className="workspace" onSubmit={submit}>
+          <section className="box-card">
+            <label className="box-header" htmlFor="source">English</label>
+            <div className="box-body">
+              <textarea
+                id="source"
+                name="source"
+                ref={inputRef}
+                value={source}
+                maxLength={MAX_INPUT_LENGTH}
+                readOnly={busy}
+                placeholder="Enter English text (up to 15,000 characters)..."
+                aria-describedby="length-hint"
+                onChange={(event) => {
+                  setSource(event.target.value);
+                  setResult('');
+                  setStatus({ text: '' });
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                    event.preventDefault();
+                    event.currentTarget.form.requestSubmit();
+                  }
+                }}
+              />
+              {source && (
+                <button type="button" className="quick-clear-x" onClick={clear} aria-label="Clear all" title="Clear all" disabled={busy}>✕</button>
+              )}
+            </div>
+            <div className="box-footer">
+              <span id="length-hint" className="char-info">{source.length.toLocaleString('en')} / 15,000</span>
+              <div className="action-row">
+                <button type="button" className="btn-secondary btn-clear" onClick={clear} disabled={busy}>Clear</button>
+                {busy && (
+                  <button type="button" className="btn-stop" onClick={() => request.current?.abort()}>Stop</button>
+                )}
+                <button type="submit" className="btn-primary" disabled={busy}>Translate</button>
+              </div>
+            </div>
+          </section>
 
-      <p className={status.error ? 'status error' : 'status'} role="status">{status.text}</p>
-      <footer className="creator-credit">
-        <img src={creatorPortrait} alt="" width="48" height="48" />
-        <span><strong>Po Naing Lin</strong> (Creator)</span>
+          <section className="box-card output-card" aria-labelledby="translation-label">
+            <div className="box-header" id="translation-label">Myanmar</div>
+            <div className="box-body">
+              <div id="translation" className={result ? 'output-text active-text' : 'output-text'} lang={result ? 'my' : 'en'} aria-busy={busy}>
+                {result || (busy ? 'Translating...' : 'Myanmar translation will appear here...')}
+              </div>
+            </div>
+            <div className="box-footer">
+              <button type="button" className="btn-secondary" onClick={copy} disabled={!result || busy}>Copy</button>
+              <button type="button" className="btn-secondary btn-clear" onClick={clearOutput} disabled={!result || busy}>Clear Output</button>
+            </div>
+          </section>
+        </form>
+
+        <div className="status-bar">
+          <span className={status.error ? 'status-error' : undefined} role="status">{status.text || 'Ready'}</span>
+          <span id="style-hint">Press Translate to use the standard translation style</span>
+        </div>
+      </main>
+
+      <footer className="fixed-footer">
+        <img className="creator-portrait" src={creatorPortrait} alt="" width="42" height="42" />
+        <div className="footer-copy">
+          <span className="footer-credit">Po Naing Lin (Creator)</span>
+          <span className="footer-disclaimer">This is an experimental version.</span>
+          <span className="footer-disclaimer">Translation uses Google Translate and MyMemory.</span>
+          <span className="footer-disclaimer">Please carefully double-check important details.</span>
+        </div>
       </footer>
-    </main>
+    </>
   );
 }
 
