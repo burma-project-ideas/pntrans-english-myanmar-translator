@@ -52,6 +52,11 @@ function Translator() {
     setStatus({ text: 'Output cleared.' });
   }
 
+  function applyAlternative(text) {
+    setResult(text);
+    setStatus({ text: 'MyMemory alternative applied. Values rechecked.' });
+  }
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(result);
@@ -133,7 +138,7 @@ function Translator() {
           <span className={status.error ? 'status-error' : undefined} role="status">{status.text || 'Ready'}</span>
           <span id="style-hint">Press Translate to use the standard translation style</span>
         </div>
-        {result && <TranslationReview source={source} translation={result} />}
+        {result && <TranslationReview source={source} translation={result} onApply={applyAlternative} />}
       </main>
 
       <footer className="fixed-footer">

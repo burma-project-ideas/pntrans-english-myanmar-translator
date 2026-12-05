@@ -46,6 +46,24 @@ export function getSourceSentences(text) {
   return Array.from(sentences.segment(text), ({ segment }) => segment.trim()).filter(Boolean);
 }
 
+export function applySentenceAlternative(translation, alternative, start, end) {
+  const replacement = alternative.trim();
+  if (!replacement) return translation;
+
+  const selected = translation.slice(start, end);
+  if (selected.trim()) {
+    const textStart = start + selected.length - selected.trimStart().length;
+    const textEnd = start + selected.trimEnd().length;
+    return translation.slice(0, textStart) + replacement + translation.slice(textEnd);
+  }
+
+  const before = translation.slice(0, end);
+  const after = translation.slice(end);
+  const leadingSpace = before && !/\s$/u.test(before) ? ' ' : '';
+  const trailingSpace = after && !/^\s/u.test(after) ? ' ' : '';
+  return before + leadingSpace + replacement + trailingSpace + after;
+}
+
 async function requestJson(endpoint, params, signal) {
   const url = new URL(endpoint);
   url.search = new URLSearchParams(params);

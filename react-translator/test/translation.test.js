@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkNumbers } from '../src/number-checks.js';
-import { getSourceSentences, retryWithMyMemory, translateText } from '../src/translation.js';
+import { applySentenceAlternative, getSourceSentences, retryWithMyMemory, translateText } from '../src/translation.js';
 
 const google = 'translate.googleapis.com';
 const myMemory = 'api.mymemory.translated.net';
@@ -240,4 +240,38 @@ test('checks the live grant scenario and retries only the affected sentence with
     { host: google, text: source, key: null },
     { host: myMemory, text: affected, key: null },
   ]);
+});
+
+test('inserts an omitted grant sentence and clears the amount warnings without changing other sentences', () => {
+  const source = 'Reference 93104. The grant lists USD 1.25 million for equipment and MMK 4,500,000 for training. The reserve is 12.5 percent.';
+  const reference = 'အကိုးအကား ၉၃၁၀၄။';
+  const reserve = 'အရံငွေသည် ၁၂.၅ ရာခိုင်နှုန်း ဖြစ်သည်။';
+  const initial = `${reference}\n${reserve}`;
+  const alternative = 'စက်ပစ္စည်းများအတွက် USD 1,250,000 နှင့် လေ့ကျင့်ရေးအတွက် မြန်မာကျပ်ငွေ ၄,၅၀၀,၀၀၀။';
+  const insertionPoint = initial.indexOf(reserve);
+
+  assert.deepEqual(checkNumbers(source, initial).missing.map(({ value }) => value), [
+    'USD 1.25 million', 'MMK 4,500,000',
+  ]);
+  const updated = applySentenceAlternative(initial, alternative, insertionPoint, insertionPoint);
+
+  assert.equal(updated, `${reference}\n${alternative} ${reserve}`);
+  assert.deepEqual(checkNumbers(source, updated), { count: 4, missing: [] });
+});
+
+test('replaces only the selected sentence and preserves selected boundary whitespace', () => {
+  const initial = 'ရှေ့ဝါကျ။\n\nUSD 25။\n\nနောက်ဝါကျ။';
+  const start = initial.indexOf('\n');
+  const end = initial.indexOf('နောက်ဝါကျ။');
+  const updated = applySentenceAlternative(initial, ' USD 1,250,000။ ', start, end);
+
+  assert.equal(updated, 'ရှေ့ဝါကျ။\n\nUSD 1,250,000။\n\nနောက်ဝါကျ။');
+  assert.deepEqual(checkNumbers('USD 1.25 million', updated), { count: 1, missing: [] });
+});
+
+test('inserts at text edges and leaves the main translation intact for an empty alternative', () => {
+  assert.equal(applySentenceAlternative('Original.', 'First.', 0, 0), 'First. Original.');
+  assert.equal(applySentenceAlternative('Original.', 'Last.', 9, 9), 'Original. Last.');
+  assert.equal(applySentenceAlternative('First. Next.', 'Between.', 6, 7), 'First. Between. Next.');
+  assert.equal(applySentenceAlternative('Original.', '\n ', 0, 9), 'Original.');
 });

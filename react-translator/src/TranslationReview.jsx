@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { checkNumbers } from './number-checks.js';
-import { getSourceSentences, retryWithMyMemory } from './translation.js';
+import { applySentenceAlternative, getSourceSentences, retryWithMyMemory } from './translation.js';
 
 function NumberCheck({ source, translation }) {
   const { count, missing } = checkNumbers(source, translation);
@@ -21,13 +21,58 @@ function NumberCheck({ source, translation }) {
   );
 }
 
-export default function TranslationReview({ source, translation }) {
+function ApplyAlternative({ translation, alternative, onApply, onCancel }) {
+  const placement = useRef(null);
+  const [hasSelection, setHasSelection] = useState(false);
+
+  useEffect(() => {
+    const field = placement.current;
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }, []);
+
+  function submit(event) {
+    event.preventDefault();
+    const { value, selectionStart, selectionEnd } = placement.current;
+    onApply(applySentenceAlternative(value, alternative, selectionStart, selectionEnd));
+  }
+
+  return (
+    <form className="review-placement" onSubmit={submit}>
+      <label htmlFor="review-placement">Choose where to apply the MyMemory alternative</label>
+      <p className="review-alternative-text" lang="my">{alternative}</p>
+      <p id="review-placement-hint">Select the sentence to replace, or place the cursor where you want to insert the alternative.</p>
+      <textarea
+        id="review-placement"
+        className="review-placement-text"
+        ref={placement}
+        aria-describedby="review-placement-hint"
+        value={translation}
+        onSelect={(event) => {
+          const field = event.currentTarget;
+          setHasSelection(field.selectionStart !== field.selectionEnd);
+        }}
+        lang="my"
+        rows={5}
+        readOnly
+      />
+      <div className="review-actions">
+        <button type="submit" className="btn-primary">{hasSelection ? 'Replace selection' : 'Insert at cursor'}</button>
+        <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+export default function TranslationReview({ source, translation, onApply }) {
   const sentences = getSourceSentences(source);
   const [selected, setSelected] = useState(new Set());
   const [alternatives, setAlternatives] = useState({});
+  const [applying, setApplying] = useState(null);
   const [retrying, setRetrying] = useState(false);
   const [notice, setNotice] = useState('');
   const request = useRef(null);
+  const applyTrigger = useRef(null);
 
   useEffect(() => () => {
     const active = request.current;
@@ -42,6 +87,11 @@ export default function TranslationReview({ source, translation }) {
       else next.delete(index);
       return next;
     });
+  }
+
+  function closeApplication() {
+    setApplying(null);
+    applyTrigger.current?.focus();
   }
 
   async function retrySelected() {
@@ -109,14 +159,37 @@ export default function TranslationReview({ source, translation }) {
                     <strong>MyMemory alternative</strong>
                     <p className="review-alternative-text" lang="my">{alternative.text}</p>
                     <NumberCheck source={sentence} translation={alternative.text} />
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      disabled={retrying}
+                      onClick={(event) => {
+                        applyTrigger.current = event.currentTarget;
+                        setApplying(index);
+                      }}
+                    >
+                      Apply to translation
+                    </button>
                   </div>
                 )}
               </li>
             );
           })}
         </ol>
+        {applying !== null && (
+          <ApplyAlternative
+            key={applying}
+            translation={translation}
+            alternative={alternatives[applying].text}
+            onApply={(updated) => {
+              closeApplication();
+              onApply(updated);
+            }}
+            onCancel={closeApplication}
+          />
+        )}
         <div className="review-actions">
-          <button type="button" className="btn-primary" onClick={retrySelected} disabled={!selected.size || retrying}>
+          <button type="button" className="btn-primary" onClick={retrySelected} disabled={!selected.size || retrying || applying !== null}>
             Retry selected{selected.size ? ` (${selected.size})` : ''}
           </button>
           {retrying && <button type="button" className="btn-stop" onClick={() => request.current?.abort()}>Stop retry</button>}
