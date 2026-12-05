@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import creatorPortrait from './assets/po-naing-lin.png';
+import TranslationReview from './TranslationReview.jsx';
 import { translateText } from './translation.js';
 import './styles.css';
 
@@ -132,6 +133,7 @@ function Translator() {
           <span className={status.error ? 'status-error' : undefined} role="status">{status.text || 'Ready'}</span>
           <span id="style-hint">Press Translate to use the standard translation style</span>
         </div>
+        {result && <TranslationReview source={source} translation={result} />}
       </main>
 
       <footer className="fixed-footer">

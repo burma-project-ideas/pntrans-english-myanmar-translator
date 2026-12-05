@@ -42,6 +42,10 @@ function splitText(text, maxBytes) {
   return chunks;
 }
 
+export function getSourceSentences(text) {
+  return Array.from(sentences.segment(text), ({ segment }) => segment.trim()).filter(Boolean);
+}
+
 async function requestJson(endpoint, params, signal) {
   const url = new URL(endpoint);
   url.search = new URLSearchParams(params);
@@ -90,6 +94,16 @@ async function translatePreservingWhitespace(text, provider, signal) {
   return leading + translation.trim() + trailing;
 }
 
+export async function retryWithMyMemory(text, signal) {
+  const output = [];
+  for (const part of splitText(text.toWellFormed(), MYMEMORY_LIMIT_BYTES)) {
+    signal.throwIfAborted();
+    output.push(await translatePreservingWhitespace(part, translateWithMyMemory, signal));
+  }
+  signal.throwIfAborted();
+  return output.join('');
+}
+
 export async function translateText(text, { signal, onProgress }) {
   const chunks = splitText(text.toWellFormed(), GOOGLE_LIMIT_BYTES);
   const output = [];
@@ -105,14 +119,11 @@ export async function translateText(text, { signal, onProgress }) {
       signal.throwIfAborted();
       usedFallback = true;
 
-      for (const part of splitText(chunk, MYMEMORY_LIMIT_BYTES)) {
+      try {
+        output.push(await retryWithMyMemory(chunk, signal));
+      } catch {
         signal.throwIfAborted();
-        try {
-          output.push(await translatePreservingWhitespace(part, translateWithMyMemory, signal));
-        } catch {
-          signal.throwIfAborted();
-          throw new Error(`Part ${index + 1} of ${chunks.length} could not be translated. Try again or use a shorter passage.`);
-        }
+        throw new Error(`Part ${index + 1} of ${chunks.length} could not be translated. Try again or use a shorter passage.`);
       }
     }
   }

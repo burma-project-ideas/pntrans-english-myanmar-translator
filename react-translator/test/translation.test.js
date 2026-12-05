@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { translateText } from '../src/translation.js';
+import { getSourceSentences, retryWithMyMemory, translateText } from '../src/translation.js';
 
 const google = 'translate.googleapis.com';
 const myMemory = 'api.mymemory.translated.net';
@@ -75,4 +75,22 @@ test('stopping an in-flight Google request does not trigger MyMemory', async (co
 
   await assert.rejects(translateText('Stop here.', { signal: controller.signal }), { name: 'AbortError' });
   assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test('retries only the selected source sentence with keyless MyMemory requests of at most 500 bytes', async (context) => {
+  const selected = `Second sentence contains ${'é'.repeat(260)}.`;
+  const sentences = getSourceSentences(`First sentence stays local. ${selected}\n\nThird sentence stays local.`);
+  assert.deepEqual(sentences, ['First sentence stays local.', selected, 'Third sentence stays local.']);
+
+  const fetchMock = context.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url.hostname, myMemory);
+    assert.equal(url.searchParams.has('key'), false);
+    const text = url.searchParams.get('q');
+    assert.ok(Buffer.byteLength(text, 'utf8') <= 500);
+    assert.doesNotMatch(text, /stays local/);
+    return Response.json({ responseStatus: 200, responseData: { translatedText: text } });
+  });
+
+  assert.equal(await retryWithMyMemory(sentences[1], new AbortController().signal), selected);
+  assert.equal(fetchMock.mock.callCount(), 2);
 });
