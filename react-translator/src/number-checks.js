@@ -2,10 +2,17 @@ const units = new Map([
   ['$', 'USD'], ['us$', 'USD'], ['usd', 'USD'], ['dollar', 'USD'], ['dollars', 'USD'],
   ['ဒေါ်လာ', 'USD'], ['အမေရိကန်ဒေါ်လာ', 'USD'],
   ['mmk', 'MMK'], ['ks', 'MMK'], ['kyat', 'MMK'], ['kyats', 'MMK'], ['ကျပ်', 'MMK'],
+  ['ကျပ်ငွေ', 'MMK'], ['မြန်မာကျပ်', 'MMK'], ['မြန်မာကျပ်ငွေ', 'MMK'],
   ['€', 'EUR'], ['eur', 'EUR'], ['euro', 'EUR'], ['euros', 'EUR'], ['ယူရို', 'EUR'],
   ['£', 'GBP'], ['gbp', 'GBP'], ['ပေါင်စတာလင်', 'GBP'],
   ['฿', 'THB'], ['thb', 'THB'], ['ဘတ်', 'THB'],
   ['%', '%'], ['percent', '%'], ['per cent', '%'], ['ရာခိုင်နှုန်း', '%'],
+]);
+
+const scales = new Map([
+  ['thousand', 3], ['ထောင်', 3], ['သောင်း', 4], ['သိန်း', 5],
+  ['million', 6], ['သန်း', 6], ['billion', 9], ['ဘီလီယံ', 9],
+  ['trillion', 12], ['ထရီလီယံ', 12],
 ]);
 
 const digit = '[0-9၀-၉]';
@@ -19,29 +26,38 @@ const amountUnit = Array.from(units.keys())
     ? `(?<![A-Za-z])${unit}(?![A-Za-z])`
     : unit.replaceAll('$', '\\$'))
   .join('|');
+const amountScale = Array.from(scales.keys(), (scale) => /^[a-z]+$/u.test(scale)
+  ? `${scale}(?![A-Za-z])`
+  : scale).join('|');
 const valuePattern = new RegExp(
   `(?<signBeforeUnit>(?<!${digit})${sign})?(?<prefix>${amountUnit})${space}*(?<amount>${sign}?(?:${decimal}))` +
-  `|(?<number>(?:(?<!${digit})${sign})?(?:${decimal}))(?:${space}*(?<suffix>${amountUnit}))?`,
+  `(?:${space}*(?<prefixScale>${amountScale}))?` +
+  `|(?<number>(?:(?<!${digit})${sign})?(?:${decimal}))(?:${space}*(?<suffixScale>${amountScale}))?` +
+  `(?:${space}*(?<suffix>${amountUnit}))?`,
   'giu',
 );
 
-function normalizeNumber(value) {
+function normalizeNumber(value, scale) {
   const ascii = value.replace(/[၀-၉]/gu, (digit) => String(digit.codePointAt(0) - 0x1040))
     .replace(/[\u00a0\u202f,]/gu, '')
     .replace('−', '-');
   const [whole, fraction = ''] = ascii.replace(/^[+-]/u, '').split('.');
-  const integer = whole.replace(/^0+(?=\d)/u, '') || '0';
-  const decimals = fraction.replace(/0+$/u, '');
+  // Shift the decimal point as text to preserve exact amounts above Number.MAX_SAFE_INTEGER.
+  const digits = whole + fraction;
+  const decimalPoint = whole.length + scale;
+  const integer = digits.slice(0, decimalPoint).padEnd(decimalPoint, '0').replace(/^0+(?=\d)/u, '') || '0';
+  const decimals = digits.slice(decimalPoint).replace(/0+$/u, '');
   const negative = ascii.startsWith('-') && (integer !== '0' || decimals);
   return `${negative ? '-' : ''}${integer}${decimals ? `.${decimals}` : ''}`;
 }
 
 function readValues(text) {
   return Array.from(text.matchAll(valuePattern), (match) => {
-    const { signBeforeUnit, prefix, amount, number, suffix } = match.groups;
+    const { signBeforeUnit, prefix, amount, number, suffix, prefixScale, suffixScale } = match.groups;
     const value = number ?? (signBeforeUnit && !/^[+\-−]/u.test(amount) ? signBeforeUnit + amount : amount);
     const unit = units.get((prefix ?? suffix ?? '').toLowerCase()) ?? '';
-    return { raw: match[0], key: `${unit}:${normalizeNumber(value)}` };
+    const scale = scales.get((prefixScale ?? suffixScale)?.toLowerCase()) ?? 0;
+    return { raw: match[0], key: `${unit}:${normalizeNumber(value, scale)}` };
   });
 }
 
