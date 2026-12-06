@@ -1,6 +1,7 @@
 # PNL English to Myanmar Translator · React
 
 This React version of Po Naing Lin's translator lives alongside the original `PNTrans.zip`.
+See the [repository README](../README.md) for the live app, how to use it, and creator credit.
 
 ```powershell
 npm ci
