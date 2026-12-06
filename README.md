@@ -1,12 +1,14 @@
-# Po Naing Lin Translator — အင်္ဂလိပ်မှ မြန်မာ ဘာသာပြန်
+# စာဟန်ရွေးနိုင်တဲ့ အင်္ဂလိပ်–မြန်မာ ဘာသာပြန် (PNTrans)
 
-[App ကို ဖွင့်ရန်](https://ponainglin-trans-english-myanmar-tr.vercel.app/) · [Development နဲ့ စမ်းသပ်ပုံ](react-translator/README.md)
+[မူရင်း PNTrans ZIP](PNTrans.zip) · [React web app ကို ဖွင့်ရန်](https://ponainglin-trans-english-myanmar-tr.vercel.app/) · [Development နဲ့ စမ်းသပ်ပုံ](react-translator/README.md)
 
-အင်္ဂလိပ်စာကို Browser ထဲမှာ မြန်မာလို ဘာသာပြန်နိုင်တဲ့ React app ပါ။ ဘာသာပြန်ရင်း ဂဏန်း၊ ငွေပမာဏနဲ့ ရာခိုင်နှုန်းတွေ ကျန်ခဲ့လား စစ်နိုင်ပါတယ်။ ပြန်စမ်းချင်တဲ့ ဝါကျကို ရွေးပြီး MyMemory အဖြေကို ရယူနိုင်ပါတယ်။
+Po Naing Lin ရဲ့ မူရင်း PNTrans မှာ စကားပြောဟန်၊ စကားပြေဟန် ရွေးပြီး အင်္ဂလိပ်စာကို မြန်မာလို ပြန်နိုင်ပါတယ်။ ဖန်တီးသူအဆိုအရ ရသစာပေထက် သတင်းစာသားတွေ ဘာသာပြန်ဖို့ ပိုအဆင်ပြေပါတယ်။ မူရင်းဖိုင်ကို ဖွင့်ကြည့်ချင်ရင် [PNTrans.zip](PNTrans.zip) ကို ဖြည်ပြီး `PNTrans.html` ကို Browser နဲ့ ဖွင့်ပါ။
 
 [Burma Project Ideas](https://github.com/burma-project-ideas) အောက်မှာ ဘာသာပြန် app ရဲ့ workflow၊ API fallback နဲ့ စာကို အပိုင်းခွဲပို့ပုံတွေ လေ့လာနိုင်ဖို့ ထားထားပါတယ်။
 
-## အသုံးပြုပုံ
+## React web app အသုံးပြုပုံ
+
+React web app က ပုံမှန် ဘာသာပြန်စာဟန်နဲ့ ပြန်ပေးပါတယ်။ ဘာသာပြန်ချက်ထဲ ဂဏန်း၊ ငွေပမာဏနဲ့ ရာခိုင်နှုန်းတွေ ကျန်ခဲ့လား စစ်နိုင်ပြီး ဝါကျတစ်ကြောင်းချင်းစီကို MyMemory နဲ့ ပြန်စမ်းနိုင်ပါတယ်။
 
 1. English အကွက်ထဲ စာသားထည့်ပြီး **Translate** နှိပ်ပါ။
 2. **Number and amount checks** မှာ ဘာသာပြန်ချက်ထဲ မတွေ့တဲ့ တန်ဖိုးတွေ ရှိမရှိ ကြည့်ပါ။
